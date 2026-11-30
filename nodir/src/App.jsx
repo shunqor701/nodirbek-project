@@ -491,23 +491,52 @@ export default function App() {
             <h2>{selectedOrder.number}</h2>
             <p>Holat: <span className={`status-pill status-${selectedOrder.status}`}>{statusNames[selectedOrder.status]}</span></p>
             <p>Jami: <strong>{money(selectedOrder.totalPrice)}</strong></p>
+            {selectedOrder.printer && <p>Printer: <strong>{selectedOrder.printer.name}</strong></p>}
             {selectedOrder.print && <p>{selectedOrder.print.pageFrom}–{selectedOrder.print.pageTo} bet · {selectedOrder.print.copies} nusxa · {selectedOrder.print.colorMode === "bw" ? "Oq-qora" : "Rangli"}</p>}
             {["new", "queued"].includes(selectedOrder.status) && (
-              <button
-                className="btn btn-outline-danger"
-                onClick={async () => {
-                  try {
-                    await api(`/student/orders/${selectedOrder.id}/cancel`, { method: "POST" });
-                    setSelectedOrder(null);
-                    setRefreshKey((value) => value + 1);
-                    showNotice("Buyurtma bekor qilindi.", "success");
-                  } catch (error) {
-                    showNotice(error.message, "danger");
-                  }
-                }}
-              >
-                Buyurtmani bekor qilish
-              </button>
+              <>
+                <label className="field d-block mb-3" style={{ maxWidth: "420px" }}>
+                  <span>PDF faylni almashtirish</span>
+                  <input
+                    className="form-control"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={async (event) => {
+                      const file = event.currentTarget.files?.[0];
+                      if (!file) return;
+                      try {
+                        const formData = new FormData();
+                        formData.append("file", file);
+                        const result = await api(`/student/orders/${selectedOrder.id}/file`, {
+                          method: "PATCH",
+                          body: formData,
+                        });
+                        setSelectedOrder(result.order);
+                        setRefreshKey((value) => value + 1);
+                        showNotice("PDF fayl almashtirildi. Narx yangilandi.", "success");
+                      } catch (error) {
+                        showNotice(error.message, "danger");
+                      }
+                      event.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+                <button
+                  className="btn btn-outline-danger"
+                  onClick={async () => {
+                    try {
+                      await api(`/student/orders/${selectedOrder.id}/cancel`, { method: "POST" });
+                      setSelectedOrder(null);
+                      setRefreshKey((value) => value + 1);
+                      showNotice("Buyurtma bekor qilindi.", "success");
+                    } catch (error) {
+                      showNotice(error.message, "danger");
+                    }
+                  }}
+                >
+                  Buyurtmani bekor qilish
+                </button>
+              </>
             )}
           </section>
         )}

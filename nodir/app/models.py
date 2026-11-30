@@ -40,7 +40,9 @@ class Order(db.Model):
     ready_at = db.Column(db.DateTime)
     completed_at = db.Column(db.DateTime)
     cancelled_at = db.Column(db.DateTime)
+    printer_id = db.Column(db.Integer, db.ForeignKey("printer.id"))
     student = db.relationship("User", back_populates="orders")
+    printer = db.relationship("Printer", back_populates="orders")
     uploaded_file = db.relationship("UploadedFile", back_populates="order", uselist=False, cascade="all, delete-orphan")
     print_parameter = db.relationship("PrintParameter", back_populates="order", uselist=False, cascade="all, delete-orphan")
     payment = db.relationship("Payment", back_populates="order", uselist=False, cascade="all, delete-orphan")
@@ -89,6 +91,15 @@ class PriceSetting(db.Model):
     max_file_size_mb = db.Column(db.Integer, nullable=False, default=16)
     updated_by = db.Column(db.Integer, db.ForeignKey("user.id"))
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Printer(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    color_mode = db.Column(db.String(20), nullable=False)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    orders = db.relationship("Order", back_populates="printer")
 
 
 class Payment(db.Model):

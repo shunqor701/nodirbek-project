@@ -16,6 +16,7 @@ from .models import (
     Payment,
     PriceSetting,
     PrintParameter,
+    Printer,
     UploadedFile,
     User,
 )
@@ -58,6 +59,11 @@ def _serialize_order(order):
         "totalPrice": str(order.total_price),
         "urgent": order.is_urgent,
         "createdAt": order.created_at.isoformat(),
+        "printer": (
+            {"id": order.printer.id, "name": order.printer.name}
+            if order.printer
+            else None
+        ),
         "student": {
             "id": order.student.id,
             "fullName": order.student.full_name,
@@ -325,6 +331,73 @@ def cancel_order(order_id):
     return jsonify(order=_serialize_order(order))
 
 
+@api.patch("/student/orders/<int:order_id>/file")
+@role_required("student")
+def replace_order_file(order_id):
+    order = Order.query.filter_by(id=order_id, student_id=current_user.id).first_or_404()
+    if order.status not in {"new", "queued"}:
+        return jsonify(error="Fayl chop etish boshlanganidan keyin almashtirilmaydi."), 409
+
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return jsonify(error="Yangi PDF faylni tanlang."), 400
+    if not allowed_pdf(upload.filename):
+        return jsonify(error="Faqat PDF fayl yuklash mumkin."), 400
+
+    upload.stream.seek(0)
+    try:
+        pages = pdf_page_count(upload)
+    except (PdfReadError, ValueError, OSError):
+        return jsonify(error="PDF faylni o‘qib bo‘lmadi. Boshqa faylni tanlang."), 400
+    upload.stream.seek(0)
+    if upload.stream.read(5) != b"%PDF-":
+        return jsonify(error="Yuklangan fayl yaroqli PDF emas."), 400
+    upload.stream.seek(0)
+
+    params = order.print_parameter
+    if params.page_to > pages:
+        return jsonify(error=f"Yangi PDF faylda faqat {pages} ta bet bor."), 400
+
+    old_record = order.uploaded_file
+    old_path = os.path.join(current_app.config["UPLOAD_FOLDER"], old_record.stored_filename)
+    stored_name = safe_stored_name(upload.filename)
+    stored_path = os.path.join(current_app.config["UPLOAD_FOLDER"], stored_name)
+    upload.save(stored_path)
+
+    old_record.original_filename = upload.filename
+    old_record.stored_filename = stored_name
+    old_record.relative_path = stored_name
+    old_record.file_size = os.path.getsize(stored_path)
+    old_record.page_count = pages
+    old_record.uploaded_at = datetime.utcnow()
+
+    values = calculate_price(
+        pages,
+        params.page_from,
+        params.page_to,
+        params.copies,
+        params.color_mode,
+        params.side_mode,
+        params.binding_type,
+        order.is_urgent,
+        _get_or_create_prices(),
+    )
+    params.selected_page_count = values[0]
+    params.total_printed_pages = values[1]
+    params.calculated_sheet_count = values[2]
+    params.print_cost = values[3]
+    params.binding_cost = values[4]
+    params.urgent_cost = values[5]
+    order.total_price = values[-1]
+    if order.payment:
+        order.payment.amount = values[-1]
+
+    if os.path.exists(old_path) and old_path != stored_path:
+        os.unlink(old_path)
+    db.session.commit()
+    return jsonify(order=_serialize_order(order), totalPrice=str(values[-1]))
+
+
 @api.get("/operator/orders")
 @role_required("operator")
 def operator_orders():
@@ -347,10 +420,25 @@ def update_order_status(order_id):
     if allowed.get(order.status) != status:
         return jsonify(error="Buyurtma holatini bu tarzda o‘zgartirib bo‘lmaydi."), 409
 
+    printer = None
+    if status == "printing":
+        color_mode = order.print_parameter.color_mode if order.print_parameter else "bw"
+        printer = Printer.query.filter_by(
+            color_mode=color_mode if color_mode == "color" else "bw",
+            is_active=True,
+        ).first()
+        if printer is None:
+            printer = Printer.query.filter_by(is_active=True).first()
+        if printer is None:
+            printer = Printer(name="Standart printer", color_mode=color_mode)
+            db.session.add(printer)
+            db.session.flush()
+
     old_status = order.status
     order.status = status
     if status == "printing":
         order.printing_started_at = datetime.utcnow()
+        order.printer = printer
     else:
         order.ready_at = datetime.utcnow()
     db.session.add(
@@ -419,10 +507,79 @@ def download_order_file(order_id):
 @role_required("owner")
 def owner_dashboard():
     orders = Order.query.order_by(Order.created_at.desc()).limit(50).all()
+    all_orders = Order.query.all()
+    printed_pages = sum(
+        order.print_parameter.total_printed_pages
+        for order in all_orders
+        if order.print_parameter
+    )
+    revenue = sum(
+        (order.payment.amount for order in all_orders if order.payment),
+        Decimal("0"),
+    )
     return jsonify(
         orders=[_serialize_order(order) for order in orders],
         prices=_serialize_prices(_get_or_create_prices()),
+        statistics={
+            "totalOrders": len(all_orders),
+            "printedPages": printed_pages,
+            "revenue": str(revenue),
+            "readyOrders": sum(order.status == "ready" for order in all_orders),
+        },
+        printers=[
+            {"id": printer.id, "name": printer.name, "colorMode": printer.color_mode, "isActive": printer.is_active}
+            for printer in Printer.query.order_by(Printer.id).all()
+        ],
     )
+
+
+@api.post("/owner/printers")
+@role_required("owner")
+def create_printer():
+    values = _json_body()
+    name = str(values.get("name", "")).strip()
+    color_mode = str(values.get("colorMode", "")).strip()
+    if len(name) < 2 or color_mode not in {"bw", "color"}:
+        return jsonify(error="Printer nomi va rangi to‘g‘ri kiritilishi kerak."), 400
+    printer = Printer(name=name, color_mode=color_mode)
+    db.session.add(printer)
+    db.session.commit()
+    return jsonify(printer={"id": printer.id, "name": printer.name, "colorMode": printer.color_mode, "isActive": printer.is_active}), 201
+
+
+@api.patch("/owner/printers/<int:printer_id>")
+@role_required("owner")
+def update_printer(printer_id):
+    printer = db.session.get(Printer, printer_id)
+    if not printer:
+        return jsonify(error="Printer topilmadi."), 404
+    values = _json_body()
+    if "name" in values:
+        name = str(values["name"]).strip()
+        if len(name) < 2:
+            return jsonify(error="Printer nomi kamida 2 ta belgidan iborat bo‘lishi kerak."), 400
+        printer.name = name
+    if "colorMode" in values:
+        if values["colorMode"] not in {"bw", "color"}:
+            return jsonify(error="Printer rangini tanlang."), 400
+        printer.color_mode = values["colorMode"]
+    if "isActive" in values:
+        printer.is_active = bool(values["isActive"])
+    db.session.commit()
+    return jsonify(printer={"id": printer.id, "name": printer.name, "colorMode": printer.color_mode, "isActive": printer.is_active})
+
+
+@api.delete("/owner/printers/<int:printer_id>")
+@role_required("owner")
+def delete_printer(printer_id):
+    printer = db.session.get(Printer, printer_id)
+    if not printer:
+        return jsonify(error="Printer topilmadi."), 404
+    if printer.orders:
+        return jsonify(error="Bu printerga biriktirilgan buyurtmalar bor; o‘chirish mumkin emas."), 409
+    db.session.delete(printer)
+    db.session.commit()
+    return jsonify(message="Printer o‘chirildi.")
 
 
 @api.put("/owner/prices")

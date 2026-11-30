@@ -7,7 +7,7 @@ from app.models import UploadedFile
 
 app = create_app()
 with app.app_context():
-    cutoff = datetime.utcnow() - timedelta(days=30)
+    cutoff = datetime.utcnow() - timedelta(days=3)
     files = UploadedFile.query.filter(UploadedFile.uploaded_at < cutoff, UploadedFile.file_deleted.is_(False)).all()
     for record in files:
         path = Path(app.config["UPLOAD_FOLDER"]) / record.stored_filename
