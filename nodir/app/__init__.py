@@ -89,4 +89,18 @@ def create_app(config_class=Config):
 
     with app.app_context():
         db.create_all()
+        migrate_printer_column(app)
     return app
+
+
+def migrate_printer_column(app):
+    if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
+        from sqlalchemy import inspect, text
+
+        inspector = inspect(db.engine)
+        if "order" not in inspector.get_table_names():
+            return
+        columns = {column["name"] for column in inspector.get_columns("order")}
+        if "printer_id" not in columns:
+            with db.engine.begin() as connection:
+                connection.execute(text('ALTER TABLE "order" ADD COLUMN printer_id INTEGER'))
