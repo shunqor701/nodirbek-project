@@ -151,6 +151,16 @@ Seed skripti quyidagi hisoblarni yaratadi:
 | Operator | `operator` | `Operator123!` |
 | Markaz egasi | `owner` | `Owner123!` |
 
+## Alohida admin panel
+
+Administrator panelga faqat alohida admin kirish sahifasi orqali kirish mumkin:
+
+- URL: `http://localhost:5000/admin/login`
+- Login: `owner`
+- Parol: `Owner123!`
+
+O‘quvchi yoki operator hisoblari `/admin/dashboard` manziliga kira olmaydi.
+
 Oddiy ro‘yxatdan o‘tish orqali faqat `student` roli beriladi. Foydalanuvchi o‘zini operator yoki owner qilib ro‘yxatdan o‘tkaza olmaydi.
 
 ### 4. Serverni ishga tushirish
@@ -218,7 +228,7 @@ Testlar autentifikatsiya, rol cheklovi va narx hisoblashni tekshiradi.
 
 ## Fayllarni tozalash
 
-30 kundan eski yuklangan fayllarni o‘chirish uchun:
+3 kundan eski yuklangan fayllarni o‘chirish uchun:
 
 ```bash
 python cleanup_files.py

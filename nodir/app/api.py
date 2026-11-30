@@ -473,6 +473,10 @@ def complete_pickup():
     order.status = "completed"
     order.pickup_code_used = True
     order.completed_at = datetime.utcnow()
+    if order.payment:
+        order.payment.payment_status = "paid"
+        order.payment.paid_at = datetime.utcnow()
+        order.payment.accepted_by = current_user.id
     db.session.add(
         OrderStatusHistory(
             order_id=order.id,
@@ -514,7 +518,11 @@ def owner_dashboard():
         if order.print_parameter
     )
     revenue = sum(
-        (order.payment.amount for order in all_orders if order.payment),
+        (
+            order.payment.amount
+            for order in all_orders
+            if order.payment and order.payment.payment_status == "paid"
+        ),
         Decimal("0"),
     )
     return jsonify(

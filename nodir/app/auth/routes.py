@@ -1,4 +1,4 @@
-from flask import Blueprint, flash, redirect, render_template, url_for
+from flask import Blueprint, flash, redirect, render_template, session, url_for
 from flask_login import current_user, login_user, logout_user
 from flask_wtf import FlaskForm
 from wtforms import PasswordField, StringField, SubmitField
@@ -59,5 +59,6 @@ def login():
 
 @auth.route("/logout", methods=["POST"])
 def logout():
+    session.pop("admin_authenticated", None)
     logout_user()
     return redirect(url_for("main.index"))

@@ -46,12 +46,15 @@ def create_app(config_class=Config):
     from .operator.routes import operator
     from .owner.routes import owner
     from .api import api
+    from .admin import admin
+    from .admin import routes as admin_routes
     app.register_blueprint(auth)
     app.register_blueprint(main)
     app.register_blueprint(student)
     app.register_blueprint(operator)
     app.register_blueprint(owner)
     app.register_blueprint(api)
+    app.register_blueprint(admin)
 
     @app.errorhandler(403)
     def forbidden(error):

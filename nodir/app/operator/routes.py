@@ -8,7 +8,7 @@ from wtforms.validators import DataRequired
 
 from ..decorators import role_required
 from ..extensions import db
-from ..models import Order, OrderStatusHistory
+from ..models import Order, OrderStatusHistory, Printer
 from ..utils import verify_code
 
 operator = Blueprint("operator", __name__, url_prefix="/operator")
@@ -36,10 +36,21 @@ def set_status(order_id, status):
     if allowed.get(order.status) != status:
         flash("Buyurtma holatini bu tarzda o‘zgartirib bo‘lmaydi.", "danger")
     else:
+        printer = None
+        if status == "printing":
+            color_mode = order.print_parameter.color_mode if order.print_parameter else "bw"
+            printer = Printer.query.filter_by(color_mode=color_mode, is_active=True).first()
+            if printer is None:
+                printer = Printer.query.filter_by(is_active=True).first()
+            if printer is None:
+                printer = Printer(name="Standart printer", color_mode=color_mode)
+                db.session.add(printer)
+                db.session.flush()
         old = order.status
         order.status = status
         if status == "printing":
             order.printing_started_at = datetime.utcnow()
+            order.printer = printer
         else:
             order.ready_at = datetime.utcnow()
         db.session.add(OrderStatusHistory(order_id=order.id, old_status=old, new_status=status, changed_by=current_user.id))
@@ -59,6 +70,10 @@ def pickup():
             order.status = "completed"
             order.pickup_code_used = True
             order.completed_at = datetime.utcnow()
+            if order.payment:
+                order.payment.payment_status = "paid"
+                order.payment.paid_at = datetime.utcnow()
+                order.payment.accepted_by = current_user.id
             db.session.add(OrderStatusHistory(order_id=order.id, old_status="ready", new_status="completed", changed_by=current_user.id))
             db.session.commit()
             flash(f"{order.order_number} buyurtmasi topshirildi.", "success")

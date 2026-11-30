@@ -1,2 +1,13 @@
-{% extends "base.html" %}{% block content %}<div class="bg-white p-4 rounded shadow-sm"><h2>{{ order.order_number }}</h2><p>Holat: <b>{{ order.status }}</b></p><p>Jami: <b>{{ order.total_price }} so‘m</b></p><h5>Chop parametrlari</h5><p>{{ order.print_parameter.page_from }}–{{ order.print_parameter.page_to }} bet, {{ order.print_parameter.copies }} nusxa, {{ order.print_parameter.color_mode }}, {{ order.print_parameter.side_mode }}</p>{% if order.status in ['new','queued'] %}<form method="post" action="{{ url_for('student.cancel', order_id=order.id) }}"><button class="btn btn-outline-danger">Bekor qilish</button></form>{% endif %}</div>{% endblock %}
+{% extends "base.html" %}{% block content %}<div class="bg-white p-4 rounded shadow-sm"><h2>{{ order.order_number }}</h2><p>Holat: <b>{{ order.status }}</b></p><p>Jami: <b>{{ order.total_price }} so‘m</b></p><h5>Chop parametrlari</h5><p>{{ order.print_parameter.page_from }}–{{ order.print_parameter.page_to }} bet, {{ order.print_parameter.copies }} nusxa, {{ order.print_parameter.color_mode }}, {{ order.print_parameter.side_mode }}</p>{% if order.status in ['new','queued'] %}
+<form class="mt-3 mb-3" method="post" action="{{ url_for('student.replace_file', order_id=order.id) }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label class="form-label">PDF faylni almashtirish</label>
+  <input class="form-control mb-2" type="file" name="file" accept="application/pdf,.pdf" required>
+  <button class="btn btn-outline-primary" type="submit">Faylni almashtirish</button>
+</form>
+<form method="post" action="{{ url_for('student.cancel', order_id=order.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-outline-danger">Bekor qilish</button>
+</form>
+{% endif %}</div>{% endblock %}
  

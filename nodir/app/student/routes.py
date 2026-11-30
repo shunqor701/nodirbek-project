@@ -2,7 +2,7 @@ import os
 from datetime import datetime
 
 from pypdf.errors import PdfReadError
-from flask import Blueprint, current_app, flash, redirect, render_template, send_from_directory, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, send_from_directory, url_for
 from flask_login import current_user
 from flask_wtf import FlaskForm
 from wtforms import FileField, IntegerField, SelectField, SubmitField, BooleanField
@@ -102,4 +102,70 @@ def cancel(order_id):
         db.session.add(OrderStatusHistory(order_id=order.id, old_status=old_status, new_status="cancelled", changed_by=current_user.id))
         db.session.commit()
         flash("Buyurtma bekor qilindi.", "success")
+    return redirect(url_for("student.detail", order_id=order.id))
+
+
+@student.route("/orders/<int:order_id>/replace-file", methods=["POST"])
+@role_required("student")
+def replace_file(order_id):
+    order = Order.query.filter_by(id=order_id, student_id=current_user.id).first_or_404()
+    if order.status not in {"new", "queued"}:
+        flash("Fayl chop etish boshlanganidan keyin almashtirilmaydi.", "danger")
+        return redirect(url_for("student.detail", order_id=order.id))
+
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        flash("Yangi PDF faylni tanlang.", "danger")
+        return redirect(url_for("student.detail", order_id=order.id))
+    if not allowed_pdf(upload.filename):
+        flash("Faqat PDF fayl yuklash mumkin.", "danger")
+        return redirect(url_for("student.detail", order_id=order.id))
+    try:
+        pages = pdf_page_count(upload)
+    except (PdfReadError, ValueError, OSError):
+        flash("PDF faylni o‘qib bo‘lmadi.", "danger")
+        return redirect(url_for("student.detail", order_id=order.id))
+
+    params = order.print_parameter
+    if params.page_to > pages:
+        flash(f"Yangi PDF faylda faqat {pages} ta bet bor.", "danger")
+        return redirect(url_for("student.detail", order_id=order.id))
+
+    upload.stream.seek(0)
+    if upload.stream.read(5) != b"%PDF-":
+        flash("Yuklangan fayl yaroqli PDF emas.", "danger")
+        return redirect(url_for("student.detail", order_id=order.id))
+    upload.stream.seek(0)
+
+    old_record = order.uploaded_file
+    old_path = os.path.join(current_app.config["UPLOAD_FOLDER"], old_record.stored_filename)
+    stored = safe_stored_name(upload.filename)
+    upload.save(os.path.join(current_app.config["UPLOAD_FOLDER"], stored))
+
+    old_record.original_filename = upload.filename
+    old_record.stored_filename = stored
+    old_record.relative_path = stored
+    old_record.file_size = os.path.getsize(os.path.join(current_app.config["UPLOAD_FOLDER"], stored))
+    old_record.page_count = pages
+    old_record.uploaded_at = datetime.utcnow()
+
+    values = calculate_price(
+        pages, params.page_from, params.page_to, params.copies,
+        params.color_mode, params.side_mode, params.binding_type,
+        order.is_urgent,
+    )
+    params.selected_page_count = values[0]
+    params.total_printed_pages = values[1]
+    params.calculated_sheet_count = values[2]
+    params.print_cost = values[3]
+    params.binding_cost = values[4]
+    params.urgent_cost = values[5]
+    order.total_price = values[-1]
+    if order.payment:
+        order.payment.amount = values[-1]
+
+    if os.path.exists(old_path) and old_path != os.path.join(current_app.config["UPLOAD_FOLDER"], stored):
+        os.unlink(old_path)
+    db.session.commit()
+    flash("PDF fayl almashtirildi. Narx yangilandi.", "success")
     return redirect(url_for("student.detail", order_id=order.id))
