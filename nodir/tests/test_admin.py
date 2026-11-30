@@ -166,3 +166,41 @@ def test_owner_can_filter_and_edit_order(app, client):
         history = OrderStatusHistory.query.filter_by(order_id=order_id).first()
         assert history is not None
         assert "Talaba nusxa sonini o‘zgartirdi" in history.note
+
+
+def test_admin_can_list_users_and_student_login_goes_to_profile(app, client):
+    with app.app_context():
+        owner = User(
+            full_name="User List Admin",
+            username="users_admin",
+            email="users_admin@example.com",
+            role="owner",
+        )
+        owner.set_password("Admin123!")
+        student = User(
+            full_name="Profile Student",
+            username="profile_student",
+            email="profile_student@example.com",
+            role="student",
+        )
+        student.set_password("Student123!")
+        db.session.add_all([owner, student])
+        db.session.commit()
+
+    client.post(
+        "/admin/login",
+        data={"username": "users_admin", "password": "Admin123!"},
+    )
+    users = client.get("/admin/users?q=Profile Student")
+    assert users.status_code == 200
+    assert b"Profile Student" in users.data
+    assert b"profile_student@example.com" in users.data
+
+    client.post("/admin/logout")
+    login = client.post(
+        "/auth/login",
+        data={"username": "profile_student", "password": "Student123!"},
+        follow_redirects=False,
+    )
+    assert login.status_code == 302
+    assert "/student/dashboard" in login.headers["Location"]

@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import os
 
-from flask import Blueprint, current_app, jsonify, request, send_from_directory
+from flask import Blueprint, current_app, jsonify, request, send_from_directory, session
 from flask_login import current_user, login_user, logout_user
 from flask_wtf.csrf import generate_csrf
 from email_validator import EmailNotValidError, validate_email
@@ -166,12 +166,16 @@ def login():
     ).first()
     if not user or not user.check_password(password):
         return jsonify(error="Login yoki parol noto‘g‘ri."), 401
+    if not user.is_active:
+        return jsonify(error="Bu hisob bloklangan. Administrator bilan bog‘laning."), 403
+    session.pop("admin_authenticated", None)
     login_user(user)
     return jsonify(user=_serialize_user(user))
 
 
 @api.post("/auth/logout")
 def logout():
+    session.pop("admin_authenticated", None)
     logout_user()
     return jsonify(message="Tizimdan chiqildi.")
 

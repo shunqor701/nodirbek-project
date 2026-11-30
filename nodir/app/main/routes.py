@@ -21,7 +21,11 @@ def index():
             return send_from_directory(current_app.static_folder, "index.html")
 
     if current_user.is_authenticated:
-        targets = {"student": "student.dashboard", "operator": "operator.dashboard", "owner": "owner.dashboard"}
+        targets = {
+            "student": "student.dashboard",
+            "operator": "operator.dashboard",
+            "owner": "admin.dashboard",
+        }
         target = targets.get(current_user.role)
         if target is None:
             return render_template("errors/403.html"), 403

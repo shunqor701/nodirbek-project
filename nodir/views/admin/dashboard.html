@@ -33,6 +33,7 @@
     <aside class="sidebar">
       <div class="brand"><i class="bi bi-shield-lock-fill"></i>Admin panel</div>
       <a class="active" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-grid me-2"></i>Boshqaruv</a>
+      <a href="{{ url_for('admin.users') }}"><i class="bi bi-people me-2"></i>Foydalanuvchilar</a>
       <a href="/" target="_blank"><i class="bi bi-arrow-up-right-square me-2"></i>Foydalanuvchi sayt</a>
       <form method="post" action="{{ url_for('admin.logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -63,6 +63,51 @@ def logout():
     return redirect(url_for("admin.login"))
 
 
+@admin.route("/users")
+@admin_required
+def users():
+    query_text = str(request.args.get("q", "")).strip()
+    role_filter = str(request.args.get("role", "")).strip()
+    page = request.args.get("page", 1, type=int)
+
+    user_query = User.query
+    if query_text:
+        like = f"%{query_text}%"
+        user_query = user_query.filter(
+            or_(User.full_name.ilike(like), User.username.ilike(like), User.email.ilike(like))
+        )
+    if role_filter in {"student", "operator", "owner"}:
+        user_query = user_query.filter(User.role == role_filter)
+
+    users_page = user_query.order_by(User.created_at.desc()).paginate(
+        page=page if page and page > 0 else 1,
+        per_page=25,
+        error_out=False,
+    )
+    return render_template(
+        "admin/users.html",
+        users_page=users_page,
+        filters={"q": query_text, "role": role_filter},
+    )
+
+
+@admin.post("/users/<int:user_id>/toggle")
+@admin_required
+def toggle_user(user_id):
+    user = db.session.get(User, user_id)
+    if not user:
+        flash("Foydalanuvchi topilmadi.", "danger")
+        return redirect(url_for("admin.users"))
+    if user.id == current_user.id:
+        flash("O‘zingizning admin akkauntingizni bloklay olmaysiz.", "danger")
+        return redirect(url_for("admin.users"))
+    user.is_active = not user.is_active
+    db.session.commit()
+    status = "faollashtirildi" if user.is_active else "bloklandi"
+    flash(f"{user.full_name} akkaunti {status}.", "success")
+    return redirect(url_for("admin.users"))
+
+
 @admin.post("/orders/<int:order_id>/edit")
 @admin_required
 def edit_order(order_id):

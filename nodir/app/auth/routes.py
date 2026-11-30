@@ -46,12 +46,26 @@ def register():
 @auth.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
+        if current_user.role == "owner":
+            return redirect(url_for("admin.dashboard"))
         return redirect(url_for("main.index"))
     form = LoginForm()
     if form.validate_on_submit():
         user = User.query.filter((User.username == form.username.data) | (User.email == form.username.data)).first()
-        if user and user.check_password(form.password.data):
+        if user and not user.is_active:
+            flash("Bu hisob bloklangan. Administrator bilan bog‘laning.", "danger")
+        elif user and user.check_password(form.password.data):
             login_user(user)
+            session.pop("admin_authenticated", None)
+            if user.role == "owner":
+                return redirect(url_for("admin.dashboard"))
+            targets = {
+                "student": "student.dashboard",
+                "operator": "operator.dashboard",
+            }
+            target = targets.get(user.role)
+            if target:
+                return redirect(url_for(target))
             return redirect(url_for("main.index"))
         flash("Login yoki parol noto‘g‘ri.", "danger")
     return render_template("auth/login.html", form=form)
