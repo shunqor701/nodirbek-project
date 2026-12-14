@@ -34,7 +34,7 @@
       </form>
     </aside>
     <main class="main">
-      <div class="topbar"><h1 class="h4 mb-0">Ro‘yxatdan o‘tgan foydalanuvchilar</h1><span class="text-secondary">{{ current_user.full_name }}</span></div>
+      <div class="topbar"><h1 class="h4 mb-0">Ro‘yxatdan o‘tgan foydalanuvchilar</h1><span class="text-secondary">{{ admin_user.full_name }}</span></div>
       {% for category,message in get_flashed_messages(with_categories=true) %}
         <div class="alert alert-{{ category }}">{{ message }}</div>
       {% endfor %}
@@ -66,7 +66,7 @@
                   <td><span class="badge {{ 'text-bg-success' if user.is_active else 'text-bg-danger' }}">{{ 'Faol' if user.is_active else 'Bloklangan' }}</span></td>
                   <td>{{ user.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                   <td>
-                    {% if user.id != current_user.id %}
+                    {% if user.id != admin_user.id %}
                       <form method="post" action="{{ url_for('admin.toggle_user', user_id=user.id) }}" onsubmit="return confirm('Foydalanuvchi holati o‘zgartirilsinmi?')">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button class="btn btn-sm {{ 'btn-outline-danger' if user.is_active else 'btn-outline-success' }}" type="submit">

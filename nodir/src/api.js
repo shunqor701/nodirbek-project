@@ -38,3 +38,7 @@ export function getSession() {
   }
   return sessionRequest;
 }
+
+export function resetSessionCache() {
+  sessionRequest = undefined;
+}

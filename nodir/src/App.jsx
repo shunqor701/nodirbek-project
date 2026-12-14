@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { api, getSession } from "./api.js";
+import { api, getSession, resetSessionCache } from "./api.js";
 
 const money = (value) =>
   `${Number(value || 0).toLocaleString("uz-UZ")} so‘m`;
@@ -370,8 +370,9 @@ export default function App() {
     }[user.role];
     if (!endpoint) return undefined;
 
-    api(endpoint)
-      .then((data) => {
+    function loadData() {
+      api(endpoint)
+        .then((data) => {
         if (!active) return;
         if (user.role === "owner") {
           setOrders(data.orders);
@@ -379,11 +380,26 @@ export default function App() {
         } else {
           setOrders(data.orders);
         }
-      })
-      .catch((error) => {
-        if (active) showNotice(error.message, "danger");
-      });
-    return () => { active = false; };
+        })
+        .catch((error) => {
+          if (active) showNotice(error.message, "danger");
+        });
+    }
+
+    loadData();
+    const intervalId = window.setInterval(loadData, 10000);
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "visible") loadData();
+    };
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    window.addEventListener("focus", loadData);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+      window.removeEventListener("focus", loadData);
+    };
   }, [user, refreshKey]);
 
   async function openDetails(orderId) {
@@ -411,6 +427,7 @@ export default function App() {
   async function signOut() {
     try {
       await api("/auth/logout", { method: "POST" });
+      resetSessionCache();
       setUser(null);
       setOrders([]);
       setSelectedOrder(null);

@@ -51,6 +51,42 @@ def test_owner_can_login_and_use_separate_admin(app, client):
     assert b"Admin panel" in dashboard.data or b"Markaz boshqaruvi" in dashboard.data
 
 
+def test_admin_login_does_not_replace_student_api_session(app, client):
+    with app.app_context():
+        owner = User(
+            full_name="Separate Session Owner",
+            username="separate_owner",
+            email="separate_owner@example.com",
+            role="owner",
+        )
+        owner.set_password("Admin123!")
+        db.session.add(owner)
+        db.session.commit()
+
+    client.post(
+        "/api/auth/register",
+        json={
+            "fullName": "Separate Session Student",
+            "username": "separate_student",
+            "email": "separate_student@example.com",
+            "password": "Student123!",
+            "confirm": "Student123!",
+        },
+    )
+    login = client.post(
+        "/api/auth/login",
+        json={"username": "separate_student", "password": "Student123!"},
+    )
+    assert login.status_code == 200
+
+    admin_login = client.post(
+        "/admin/login",
+        data={"username": "separate_owner", "password": "Admin123!"},
+    )
+    assert admin_login.status_code == 302
+    assert client.get("/api/student/orders").status_code == 200
+
+
 def test_owner_admin_login_accepts_real_csrf_token(app, client):
     with app.app_context():
         owner = User(

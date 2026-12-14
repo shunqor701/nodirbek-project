@@ -1,4 +1,4 @@
-from flask import Blueprint, flash, redirect, render_template, session, url_for
+from flask import Blueprint, flash, redirect, render_template, url_for
 from flask_login import current_user, login_user, logout_user
 from flask_wtf import FlaskForm
 from wtforms import PasswordField, StringField, SubmitField
@@ -56,7 +56,6 @@ def login():
             flash("Bu hisob bloklangan. Administrator bilan bog‘laning.", "danger")
         elif user and user.check_password(form.password.data):
             login_user(user)
-            session.pop("admin_authenticated", None)
             if user.role == "owner":
                 return redirect(url_for("admin.dashboard"))
             targets = {
@@ -73,6 +72,5 @@ def login():
 
 @auth.route("/logout", methods=["POST"])
 def logout():
-    session.pop("admin_authenticated", None)
     logout_user()
     return redirect(url_for("main.index"))

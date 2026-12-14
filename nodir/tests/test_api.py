@@ -1,6 +1,17 @@
 from app.extensions import db
 from app.models import Order, Payment, Printer, PrintParameter, UploadedFile, User
 from app.utils import hash_code
+from io import BytesIO
+from pypdf import PdfWriter
+
+
+def make_blank_pdf():
+    output = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    writer.write(output)
+    output.seek(0)
+    return output
 
 
 def test_student_can_register_login_and_load_orders(client):
@@ -32,6 +43,69 @@ def test_student_api_requires_authentication(client):
     response = client.get("/api/student/orders")
     assert response.status_code == 401
     assert response.is_json
+
+
+def test_student_can_submit_pdf_order_through_api(client):
+    client.post(
+        "/api/auth/register",
+        json={
+            "fullName": "PDF API Talaba",
+            "username": "pdf_api_student",
+            "email": "pdf_api_student@example.com",
+            "password": "Strong123!",
+            "confirm": "Strong123!",
+        },
+    )
+    login = client.post(
+        "/api/auth/login",
+        json={"username": "pdf_api_student", "password": "Strong123!"},
+    )
+    assert login.status_code == 200
+    assert login.json["user"]["role"] == "student"
+
+    response = client.post(
+        "/api/student/orders",
+        data={
+            "file": (make_blank_pdf(), "hujjat.pdf", "application/pdf"),
+            "pageFrom": "1",
+            "pageTo": "1",
+            "copies": "1",
+            "colorMode": "bw",
+            "sideMode": "single",
+            "bindingType": "none",
+        },
+    )
+    assert response.status_code == 201
+
+
+def test_student_can_login_logout_and_login_again(client):
+    client.post(
+        "/api/auth/register",
+        json={
+            "fullName": "Qayta Kirish Talaba",
+            "username": "repeat_student",
+            "email": "repeat_student@example.com",
+            "password": "Strong123!",
+            "confirm": "Strong123!",
+        },
+    )
+
+    first_login = client.post(
+        "/api/auth/login",
+        json={"username": "repeat_student", "password": "Strong123!"},
+    )
+    assert first_login.status_code == 200
+
+    logout = client.post("/api/auth/logout")
+    assert logout.status_code == 200
+    assert client.get("/api/student/orders").status_code == 401
+
+    second_login = client.post(
+        "/api/auth/login",
+        json={"username": "repeat_student", "password": "Strong123!"},
+    )
+    assert second_login.status_code == 200
+    assert client.get("/api/student/orders").status_code == 200
 
 
 def test_pickup_marks_payment_paid_and_code_used(app, client):

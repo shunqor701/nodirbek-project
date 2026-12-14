@@ -56,6 +56,13 @@ def create_app(config_class=Config):
     app.register_blueprint(api)
     app.register_blueprint(admin)
 
+    @app.after_request
+    def prevent_sensitive_cache(response):
+        if request.path.startswith("/api") or request.path.startswith("/admin"):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.errorhandler(403)
     def forbidden(error):
         if request.path.startswith("/api/"):

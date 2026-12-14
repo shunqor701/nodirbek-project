@@ -41,7 +41,7 @@
       </form>
     </aside>
     <main class="main">
-      <div class="topbar"><h1>Markaz boshqaruvi</h1><span class="text-secondary">{{ current_user.full_name }}</span></div>
+      <div class="topbar"><h1>Markaz boshqaruvi</h1><span class="text-secondary">{{ admin_user.full_name }}</span></div>
       {% for category,message in get_flashed_messages(with_categories=true) %}
         <div class="alert alert-{{ category }}">{{ message }}</div>
       {% endfor %}
@@ -204,5 +204,14 @@
       </section>
     </main>
   </div>
+  <script>
+    window.setInterval(() => {
+      const hasOpenEditor = document.querySelector("details[open]");
+      const hasFocusedFormField = document.querySelector("input:focus, select:focus, textarea:focus");
+      if (!hasOpenEditor && !hasFocusedFormField) {
+        window.location.reload();
+      }
+    }, 15000);
+  </script>
 </body>
 </html>

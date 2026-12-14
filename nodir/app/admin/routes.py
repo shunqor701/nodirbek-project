@@ -3,7 +3,6 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime
 
 from flask import flash, redirect, render_template, request, session, url_for
-from flask_login import current_user, login_user, logout_user
 from sqlalchemy import or_
 
 from ..extensions import db
@@ -14,13 +13,18 @@ from . import admin
 def admin_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if not current_user.is_authenticated or current_user.role != "owner":
+        admin_user_id = session.get("admin_user_id")
+        admin_user = db.session.get(User, admin_user_id) if admin_user_id else None
+        if not session.get("admin_authenticated") or not admin_user or admin_user.role != "owner":
             session.pop("admin_authenticated", None)
-            return redirect(url_for("admin.login"))
-        if not session.get("admin_authenticated"):
+            session.pop("admin_user_id", None)
             return redirect(url_for("admin.login"))
         return view(*args, **kwargs)
     return wrapped
+
+
+def get_admin_user():
+    return db.session.get(User, session.get("admin_user_id"))
 
 
 def get_prices():
@@ -49,8 +53,8 @@ def login():
         elif not user.is_active:
             flash("Admin akkaunti bloklangan.", "danger")
         else:
-            login_user(user)
             session["admin_authenticated"] = True
+            session["admin_user_id"] = user.id
             return redirect(url_for("admin.dashboard"))
     return render_template("admin/login.html")
 
@@ -59,13 +63,14 @@ def login():
 @admin_required
 def logout():
     session.pop("admin_authenticated", None)
-    logout_user()
+    session.pop("admin_user_id", None)
     return redirect(url_for("admin.login"))
 
 
 @admin.route("/users")
 @admin_required
 def users():
+    admin_user = get_admin_user()
     query_text = str(request.args.get("q", "")).strip()
     role_filter = str(request.args.get("role", "")).strip()
     page = request.args.get("page", 1, type=int)
@@ -88,17 +93,19 @@ def users():
         "admin/users.html",
         users_page=users_page,
         filters={"q": query_text, "role": role_filter},
+        admin_user=admin_user,
     )
 
 
 @admin.post("/users/<int:user_id>/toggle")
 @admin_required
 def toggle_user(user_id):
+    admin_user = get_admin_user()
     user = db.session.get(User, user_id)
     if not user:
         flash("Foydalanuvchi topilmadi.", "danger")
         return redirect(url_for("admin.users"))
-    if user.id == current_user.id:
+    if user.id == admin_user.id:
         flash("O‘zingizning admin akkauntingizni bloklay olmaysiz.", "danger")
         return redirect(url_for("admin.users"))
     user.is_active = not user.is_active
@@ -111,6 +118,7 @@ def toggle_user(user_id):
 @admin.post("/orders/<int:order_id>/edit")
 @admin_required
 def edit_order(order_id):
+    admin_user = get_admin_user()
     order = db.session.get(Order, order_id)
     if not order:
         flash("Buyurtma topilmadi.", "danger")
@@ -179,7 +187,7 @@ def edit_order(order_id):
         if order.payment:
             order.payment.payment_status = "paid"
             order.payment.paid_at = now
-            order.payment.accepted_by = current_user.id
+            order.payment.accepted_by = admin_user.id
     elif status == "cancelled" and old_status != "cancelled":
         order.cancelled_at = now
 
@@ -225,7 +233,7 @@ def edit_order(order_id):
             order_id=order.id,
             old_status=old_status,
             new_status=status,
-            changed_by=current_user.id,
+            changed_by=admin_user.id,
             note=f"{change_note}. Nusxa: {old_copies or '-'} → {copies}; Summa: {old_price} → {total_price}",
         )
     )
@@ -238,6 +246,7 @@ def edit_order(order_id):
 @admin.route("/dashboard", methods=["GET", "POST"])
 @admin_required
 def dashboard():
+    admin_user = get_admin_user()
     prices = get_prices()
     if request.method == "POST":
         action = request.form.get("action")
@@ -260,7 +269,7 @@ def dashboard():
                 if urgent > 100 or max_size < 1 or max_size > 100:
                     raise InvalidOperation
                 prices.max_file_size_mb = max_size
-                prices.updated_by = current_user.id
+                prices.updated_by = admin_user.id
                 db.session.commit()
                 flash("Narx sozlamalari saqlandi.", "success")
             elif action == "add-printer":
@@ -334,6 +343,7 @@ def dashboard():
     }
     return render_template(
         "admin/dashboard.html",
+        admin_user=admin_user,
         prices=prices,
         orders_page=orders_page,
         filters={
